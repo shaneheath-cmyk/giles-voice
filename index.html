@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Giles — Voice Interface</title>
+  <style>
+    :root {
+      --gold: #C9A84C; --black: #080808; --surface: #111111; --surface2: #181818;
+      --border: rgba(201,168,76,0.15); --text: #F2F0EB; --muted: rgba(242,240,235,0.4);
+      --green: #2ECC71; --red: #E74C3C;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--black); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; }
+    .container { width: 100%; max-width: 560px; }
+    .header { text-align: center; margin-bottom: 40px; }
+    .avatar { width: 80px; height: 80px; border-radius: 50%; border: 2px solid var(--gold); margin: 0 auto 16px; display: block; }
+    .name { font-size: 11px; font-weight: 800; letter-spacing: 4px; text-transform: uppercase; color: var(--gold); margin-bottom: 4px; }
+    .sub { font-size: 11px; color: var(--muted); letter-spacing: 1.5px; }
+
+    .orb-wrap { display: flex; justify-content: center; margin: 32px 0; }
+    .orb { width: 120px; height: 120px; border-radius: 50%; background: radial-gradient(circle at 40% 40%, rgba(201,168,76,0.3), rgba(201,168,76,0.05));
+      border: 2px solid rgba(201,168,76,0.3); cursor: pointer; transition: all 0.3s; display: flex; align-items: center; justify-content: center; position: relative; }
+    .orb:hover { border-color: var(--gold); background: radial-gradient(circle at 40% 40%, rgba(201,168,76,0.45), rgba(201,168,76,0.1)); }
+    .orb.listening { border-color: var(--green); background: radial-gradient(circle at 40% 40%, rgba(46,204,113,0.3), rgba(46,204,113,0.05)); animation: breathe 1.5s ease-in-out infinite; }
+    .orb.speaking { border-color: var(--gold); background: radial-gradient(circle at 40% 40%, rgba(201,168,76,0.5), rgba(201,168,76,0.1)); animation: pulse-speak 0.8s ease-in-out infinite; }
+    @keyframes breathe { 0%,100%{transform:scale(1)} 50%{transform:scale(1.06)} }
+    @keyframes pulse-speak { 0%,100%{transform:scale(1)} 50%{transform:scale(1.04)} }
+    .orb-icon { font-size: 36px; }
+
+    .status { text-align: center; font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); margin-bottom: 24px; height: 16px; }
+    .status.active { color: var(--green); }
+    .status.speaking { color: var(--gold); }
+    .status.error { color: var(--red); }
+
+    .transcript-box { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; min-height: 80px; margin-bottom: 12px; font-size: 13px; line-height: 1.6; color: var(--muted); }
+    .transcript-box span { color: var(--text); }
+
+    .response-box { background: var(--surface2); border: 1px solid rgba(201,168,76,0.1); border-radius: 8px; padding: 16px; min-height: 80px; margin-bottom: 24px; font-size: 13px; line-height: 1.7; color: var(--text); }
+
+    .controls { display: flex; gap: 10px; justify-content: center; }
+    .btn { padding: 10px 24px; border-radius: 4px; font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; cursor: pointer; border: none; transition: all 0.15s; }
+    .btn-primary { background: var(--gold); color: var(--black); }
+    .btn-secondary { background: transparent; color: var(--muted); border: 1px solid rgba(255,255,255,0.1); }
+    .btn:hover { opacity: 0.85; }
+
+    .history { margin-top: 32px; border-top: 1px solid var(--border); padding-top: 24px; }
+    .hist-label { font-size: 9px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: var(--muted); margin-bottom: 14px; }
+    .hist-item { display: flex; gap: 10px; margin-bottom: 14px; align-items: flex-start; }
+    .hist-who { font-size: 9px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; padding-top: 2px; min-width: 48px; }
+    .hist-who.you { color: var(--muted); }
+    .hist-who.giles { color: var(--gold); }
+    .hist-text { font-size: 12px; line-height: 1.6; color: rgba(242,240,235,0.7); }
+
+    .inline-input { display: flex; gap: 8px; margin-top: 12px; }
+    .text-in { flex: 1; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 10px 14px; color: var(--text); font-size: 13px; font-family: inherit; outline: none; }
+    .text-in:focus { border-color: var(--gold); }
+    .text-send { background: var(--gold); color: var(--black); border: none; border-radius: 4px; padding: 10px 18px; font-size: 10px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; cursor: pointer; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <img class="avatar" src="https://media.base44.com/images/public/6a09c0c145d07632a00a058f/6a82b57f7_giles.png" alt="Giles" />
+    <div class="name">Giles</div>
+    <div class="sub">PMAJ Orchestrator · Voice Interface</div>
+  </div>
+
+  <div class="orb-wrap">
+    <div class="orb" id="orb" onclick="toggleListen()">
+      <span class="orb-icon" id="orb-icon">🎙️</span>
+    </div>
+  </div>
+
+  <div class="status" id="status">Tap to speak</div>
+
+  <div class="transcript-box" id="transcript">
+    <span id="transcript-text"></span>
+    <span id="interim" style="color:var(--muted)"></span>
+  </div>
+
+  <div class="response-box" id="response-box" style="display:none"></div>
+
+  <div class="inline-input">
+    <input class="text-in" id="text-in" type="text" placeholder="Or type here…" onkeydown="if(event.key==='Enter')sendText()" />
+    <button class="text-send" onclick="sendText()">Send</button>
+  </div>
+
+  <div class="history" id="history" style="display:none">
+    <div class="hist-label">Session Log</div>
+    <div id="hist-items"></div>
+  </div>
+</div>
+
+<script>
+const API_KEY    = '8c0aa374be3a4d9cb50ef5905c48ce62';
+const APP_ID     = '6a09c0c145d07632a00a058f';
+const AGENT_URL  = `https://app.base44.com/api/agents/${APP_ID}`;
+const DG_KEY     = '__DEEPGRAM_KEY__'; // replaced at deploy time or use proxy
+
+let recognition = null;
+let isListening = false;
+let conversationId = null;
+let history = [];
+
+// --- UI STATE ---
+function setStatus(msg, cls='') {
+  const el = document.getElementById('status');
+  el.textContent = msg;
+  el.className = 'status ' + cls;
+}
+
+function setOrb(state) {
+  const orb = document.getElementById('orb');
+  const icon = document.getElementById('orb-icon');
+  orb.className = 'orb ' + state;
+  if (state === 'listening') icon.textContent = '🔴';
+  else if (state === 'speaking') icon.textContent = '🔊';
+  else icon.textContent = '🎙️';
+}
+
+// --- SPEECH RECOGNITION (Web Speech API) ---
+function initRecognition() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    setStatus('Voice not supported in this browser — use Chrome', 'error');
+    return null;
+  }
+  const r = new SpeechRecognition();
+  r.continuous = false;
+  r.interimResults = true;
+  r.lang = 'en-AU';
+
+  r.onresult = (e) => {
+    let interim = '', final = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (e.results[i].isFinal) final += e.results[i][0].transcript;
+      else interim += e.results[i][0].transcript;
+    }
+    document.getElementById('interim').textContent = interim;
+    if (final) {
+      document.getElementById('transcript-text').textContent = final;
+      document.getElementById('interim').textContent = '';
+      stopListening();
+      sendToGiles(final);
+    }
+  };
+
+  r.onerror = (e) => {
+    setStatus('Microphone error: ' + e.error, 'error');
+    stopListening();
+  };
+
+  r.onend = () => {
+    if (isListening) stopListening();
+  };
+
+  return r;
+}
+
+function toggleListen() {
+  if (isListening) stopListening();
+  else startListening();
+}
+
+function startListening() {
+  if (!recognition) recognition = initRecognition();
+  if (!recognition) return;
+  isListening = true;
+  document.getElementById('transcript-text').textContent = '';
+  document.getElementById('interim').textContent = '';
+  document.getElementById('response-box').style.display = 'none';
+  setOrb('listening');
+  setStatus('Listening…', 'active');
+  recognition.start();
+}
+
+function stopListening() {
+  isListening = false;
+  try { recognition && recognition.stop(); } catch(e){}
+  setOrb('');
+  setStatus('Processing…', '');
+}
+
+// --- TEXT FALLBACK ---
+async function sendText() {
+  const inp = document.getElementById('text-in');
+  const text = inp.value.trim();
+  if (!text) return;
+  inp.value = '';
+  document.getElementById('transcript-text').textContent = text;
+  await sendToGiles(text);
+}
+
+// --- SEND TO GILES AGENT ---
+async function sendToGiles(text) {
+  setStatus('Thinking…', '');
+  addHistory('you', text);
+
+  try {
+    const headers = { 'Content-Type': 'application/json', 'api_key': API_KEY };
+    let url, body;
+
+    if (conversationId) {
+      url = `${AGENT_URL}/conversations/${conversationId}/messages`;
+      body = { message: text };
+    } else {
+      url = `${AGENT_URL}/conversations`;
+      body = { message: text };
+    }
+
+    const r = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+    const data = await r.json();
+
+    if (data.conversation_id) conversationId = data.conversation_id;
+
+    const reply = data.response || data.message || data.content || 'No response.';
+
+    document.getElementById('response-box').textContent = reply;
+    document.getElementById('response-box').style.display = 'block';
+    addHistory('giles', reply);
+
+    setOrb('speaking');
+    setStatus('Speaking…', 'speaking');
+    await speak(reply);
+    setOrb('');
+    setStatus('Tap to speak', '');
+
+  } catch(e) {
+    setStatus('Connection error — check network', 'error');
+    setOrb('');
+  }
+}
+
+// --- TTS via Deepgram Aura ---
+async function speak(text) {
+  try {
+    // Use browser speech as fallback (Deepgram key should be server-proxied in production)
+    if ('speechSynthesis' in window) {
+      return new Promise((resolve) => {
+        const utt = new SpeechSynthesisUtterance(text);
+        utt.rate = 0.9;
+        utt.pitch = 0.8;
+        utt.lang = 'en-GB';
+        // Pick a deep voice if available
+        const voices = speechSynthesis.getVoices();
+        const deep = voices.find(v => v.name.includes('Daniel') || v.name.includes('UK') || v.name.includes('Male'));
+        if (deep) utt.voice = deep;
+        utt.onend = resolve;
+        speechSynthesis.speak(utt);
+      });
+    }
+  } catch(e) {
+    // silent fail — text response is still shown
+  }
+}
+
+// --- HISTORY ---
+function addHistory(who, text) {
+  history.push({ who, text });
+  const hist = document.getElementById('history');
+  const items = document.getElementById('hist-items');
+  hist.style.display = 'block';
+  items.innerHTML = history.slice(-10).map(h => `
+    <div class="hist-item">
+      <span class="hist-who ${h.who}">${h.who === 'you' ? 'PMAJ' : 'GILES'}</span>
+      <span class="hist-text">${h.text.substring(0,300)}${h.text.length>300?'…':''}</span>
+    </div>
+  `).join('');
+  items.scrollTop = items.scrollHeight;
+}
+</script>
+</body>
+</html>
